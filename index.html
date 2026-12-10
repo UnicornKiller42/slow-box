@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Slow Box</title>
+<meta name="description" content="Lock a message so it takes real time to open. No password, just a chain of maths that extra cores can't speed up.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <pre class="logo" aria-hidden="true">╔══════════════════╗
+║  THE  SLOW  BOX  ║
+╚══════════════════╝</pre>
+    <h1 class="sr">The Slow Box</h1>
+    <p class="lead">Lock a message so it takes real time to open. There is no password: whoever has the link just has to do a fixed amount of maths, one step after another.</p>
+  </header>
+
+  <section id="lock" class="panel" hidden>
+    <div class="rule">┌─ 1 · LOCK A MESSAGE ─────────────────────────────────────────────────────────────────────────────────────────────────</div>
+    <div class="body">
+      <label for="msg">Your message</label>
+      <textarea id="msg" rows="4" maxlength="600" placeholder="Type something worth waiting for..."></textarea>
+      <div class="count"><span id="msgcount">0</span>/600</div>
+
+      <fieldset>
+        <legend>How long should opening take?</legend>
+        <label class="opt"><input type="radio" name="dur" value="10" checked> <span>10 seconds</span></label>
+        <label class="opt"><input type="radio" name="dur" value="60"> <span>1 minute</span></label>
+        <label class="opt"><input type="radio" name="dur" value="300"> <span>5 minutes</span></label>
+      </fieldset>
+
+      <button id="lockbtn" class="big" type="button">[ LOCK IT ]</button>
+      <pre id="locklog" class="log" aria-live="polite"></pre>
+
+      <div id="share" hidden>
+        <label for="link">Share this link. The message is inside it, locked.</label>
+        <textarea id="link" rows="4" readonly></textarea>
+        <div class="row">
+          <button id="copybtn" type="button">[ Copy link ]</button>
+          <a id="openhere" class="btn" href="#">[ Open it here ]</a>
+          <button id="againbtn" type="button">[ Lock another ]</button>
+        </div>
+        <p id="copied" class="dim" aria-live="polite"></p>
+      </div>
+    </div>
+    <div class="rule">└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</div>
+  </section>
+
+  <section id="open" class="panel" hidden>
+    <div class="rule">┌─ 2 · OPEN THE BOX ───────────────────────────────────────────────────────────────────────────────────────────────────</div>
+    <div class="body">
+      <p id="openintro"></p>
+      <button id="startbtn" class="big" type="button">[ START OPENING ]</button>
+      <div id="grind" hidden>
+        <pre id="bar" class="bar" aria-hidden="true"></pre>
+        <pre id="stats" class="stats" aria-live="off"></pre>
+        <p class="why">Why can't this go faster? Every squaring needs the answer of the one before, so the work is a single chain. A second core has nothing to do. Only someone holding the two secret primes could skip ahead, and those were thrown away when the box was locked.</p>
+      </div>
+      <div id="revealed" hidden>
+        <div class="rule">╔═ THE MESSAGE ════════════════════════════════════════════════════════════════════════════════════════════════════════</div>
+        <pre id="plain" class="plain"></pre>
+        <div class="rule">╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════</div>
+        <p id="opentime" class="dim"></p>
+      </div>
+      <pre id="openerr" class="err" hidden></pre>
+      <p><a class="btn" href="./">[ Lock your own ]</a></p>
+    </div>
+    <div class="rule">└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</div>
+  </section>
+
+  <section class="panel words">
+    <div class="rule">┌─ WORDS ON THIS PAGE ─────────────────────────────────────────────────────────────────────────────────────────────────</div>
+    <div class="body">
+      <dl>
+        <dt>squaring</dt><dd>multiply a number by itself, then keep only the remainder after dividing by N.</dd>
+        <dt>N</dt><dd>a 1024-bit number made by multiplying two secret prime numbers.</dd>
+        <dt>t</dt><dd>how many squarings in a row it takes to open the box. Set from how fast this device is.</dd>
+        <dt>x</dt><dd>the random starting number. Square it t times and you get the key.</dd>
+        <dt>prime</dt><dd>a whole number only divisible by 1 and itself. Knowing the two primes is the shortcut.</dd>
+      </dl>
+    </div>
+    <div class="rule">└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</div>
+  </section>
+
+  <footer>
+    <p><b>This is a toy.</b> N is demo-sized (1024 bits) and the code is unaudited, so don't lock real secrets in it. The timing is only as fair as the devices: a faster computer opens it sooner.</p>
+    <p class="dim">Everything runs in this page. The message travels only inside the link (after the #), which browsers don't send to any server. Idea: Rivest, Shamir and Wagner's time-lock puzzle (1996).</p>
+  </footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
