@@ -1,0 +1,3 @@
+*.wasm.o
+.zig-cache/
+zig-out/
