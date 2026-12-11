@@ -57,6 +57,11 @@
       <div id="grind" hidden>
         <pre id="bar" class="bar" aria-hidden="true"></pre>
         <pre id="stats" class="stats" aria-live="off"></pre>
+        <div class="row">
+          <button id="pausebtn" type="button" hidden>[ PAUSE ]</button>
+          <button id="resumebtn" type="button" hidden>[ RESUME ]</button>
+        </div>
+        <p id="pausenote" class="dim" hidden aria-live="polite"></p>
         <p class="why">Why can't this go faster? Every squaring needs the answer of the one before, so the work is a single chain. A second core has nothing to do. Only someone holding the two secret primes could skip ahead, and those were thrown away when the box was locked.</p>
       </div>
       <div id="revealed" hidden>
@@ -90,6 +95,6 @@
     <p class="dim">Everything runs in this page. The message travels only inside the link (after the #), which browsers don't send to any server. Idea: Rivest, Shamir and Wagner's time-lock puzzle (1996).</p>
   </footer>
 </main>
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 // Runs the slow maths off the main page so the page stays responsive.
 // All big-number work happens in slowbox.wasm (compiled from zig/).
-'use strict';
+// Pause leaves that wasm state in this worker. Resume keeps squaring it.
+import { createOpening } from './opening.js';
 
 let w, mem, L;
 const ready = (async () => {
@@ -70,28 +71,27 @@ async function lock(seconds) {
   post({ type: 'locked', N, x, t, y, rate });
 }
 
-function open(N, x, t) {
+let opening = null;
+
+function yieldSoon(fn) {
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => fn();
+  channel.port2.postMessage(0);
+}
+
+function beginOpen(N, x, t) {
+  if (opening) return;
   put(3, N); put(2, x);
   w.sq_setup(3, LIMBS, 2);
-  let done = 0, chunk = 5000;
-  const start = performance.now();
-  let lastPost = 0;
-  while (done < t) {
-    const n = Math.min(chunk, t - done);
-    const c0 = performance.now();
-    w.sq_run(n);
-    done += n;
-    const now = performance.now();
-    // aim for ~40 ms per chunk so progress stays smooth
-    const took = now - c0;
-    if (took > 0) chunk = Math.max(1000, Math.min(200000, Math.round(n * 40 / took)));
-    if (now - lastPost > 100 || done === t) {
-      lastPost = now;
-      post({ type: 'progress', done, t, elapsed: (now - start) / 1000 });
-    }
-  }
-  w.sq_result(5);
-  post({ type: 'opened', y: get(5, BYTES), elapsed: (performance.now() - start) / 1000 });
+  opening = createOpening({
+    t,
+    step: (n) => w.sq_run(n),
+    finish: () => { w.sq_result(5); return get(5, BYTES); },
+    now: () => performance.now(),
+    post,
+    schedule: yieldSoon,
+  });
+  opening.start();
 }
 
 function post(m) { self.postMessage(m); }
@@ -101,7 +101,9 @@ self.onmessage = async (e) => {
   const m = e.data;
   try {
     if (m.type === 'lock') await lock(m.seconds);
-    else if (m.type === 'open') open(m.N, m.x, m.t);
+    else if (m.type === 'open') beginOpen(m.N, m.x, m.t);
+    else if (m.type === 'pause') { if (opening) opening.pause(); }
+    else if (m.type === 'resume') { if (opening) opening.resume(); }
   } catch (err) {
     post({ type: 'error', text: String(err && err.message || err) });
   }

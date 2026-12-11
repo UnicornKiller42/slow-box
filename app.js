@@ -1,7 +1,6 @@
-'use strict';
+import { createOpenSession, statsText, pausedCaption, fmt } from './open-ui.js';
 
 const $ = (id) => document.getElementById(id);
-const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -15,11 +14,6 @@ function unb64u(str) {
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
   return out;
-}
-function clock(sec) {
-  sec = Math.max(0, Math.round(sec));
-  const m = Math.floor(sec / 60), s = sec % 60;
-  return m + ':' + String(s).padStart(2, '0');
 }
 function durWord(sec) {
   return sec >= 60 ? (sec / 60) + (sec === 60 ? ' minute' : ' minutes') : sec + ' seconds';
@@ -45,7 +39,7 @@ function setupLock() {
     $('share').hidden = true;
     const lines = [];
     const say = (l) => { lines.push('> ' + l); log.textContent = lines.join('\n'); };
-    worker = new Worker('worker.js');
+    worker = new Worker('worker.js', { type: 'module' });
     worker.onerror = (e) => { say('error: ' + (e.message || 'worker failed')); btn.disabled = false; msg.disabled = false; };
     worker.onmessage = async (e) => {
       const m = e.data;
@@ -119,44 +113,89 @@ function drawBar(done, t) {
 }
 
 let openWorker = null;
+let session = null;
+
+function hideOpenControls() {
+  $('pausebtn').hidden = true;
+  $('resumebtn').hidden = true;
+  $('pausenote').hidden = true;
+}
+
+function showRunning(m) {
+  drawBar(m.done, m.t);
+  $('stats').textContent = statsText(m);
+  $('pausebtn').hidden = false;
+  $('resumebtn').hidden = true;
+  $('pausenote').hidden = true;
+}
+
+function showPaused(m) {
+  drawBar(m.done, m.t);
+  $('stats').textContent = statsText({ done: m.done, t: m.t, elapsed: m.elapsed, paused: true });
+  $('pausebtn').hidden = true;
+  $('resumebtn').hidden = false;
+  $('pausenote').hidden = false;
+  $('pausenote').textContent = pausedCaption(m.done, m.t);
+}
 
 function setupOpen() {
   $('startbtn').addEventListener('click', () => {
     if (!box || openWorker) return;
+    session = createOpenSession(box);
+    if (!session.start()) return;
     $('startbtn').hidden = true;
     $('grind').hidden = false;
+    hideOpenControls();
+    $('pausebtn').hidden = false;
     drawBar(0, box.t);
     $('stats').textContent = 'squarings done  0 / ' + fmt(box.t) + '\nspeed           measuring...\ntime left       ...';
-    openWorker = new Worker('worker.js');
+    openWorker = new Worker('worker.js', { type: 'module' });
     openWorker.onerror = (e) => fail('worker failed: ' + (e.message || ''));
     openWorker.onmessage = async (e) => {
       const m = e.data;
+      if (!session) return;
       if (m.type === 'progress') {
-        const rate = m.done / Math.max(m.elapsed, 1e-3);
-        drawBar(m.done, m.t);
-        $('stats').textContent =
-          'squarings done  ' + fmt(m.done) + ' / ' + fmt(m.t) +
-          '\nspeed           ' + fmt(rate) + ' per second' +
-          '\ntime left       ' + clock((m.t - m.done) / rate) + '  (elapsed ' + clock(m.elapsed) + ')';
+        session.onWorker(m);
+        showRunning(m);
+      } else if (m.type === 'paused') {
+        session.onWorker(m);
+        showPaused(m);
       } else if (m.type === 'opened') {
-        openWorker.terminate(); openWorker = null;
         try {
           const key = await keyFrom(m.y);
           const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, key, box.c);
-          $('plain').textContent = dec.decode(pt);
+          const plain = dec.decode(pt);
+          session.onWorker({ type: 'opened', plain, elapsed: m.elapsed, done: m.done, t: m.t });
+          if (openWorker) { openWorker.terminate(); openWorker = null; }
+          hideOpenControls();
+          $('plain').textContent = session.plain;
           $('revealed').hidden = false;
           $('opentime').textContent = 'opened after ' + fmt(box.t) + ' squarings in ' + m.elapsed.toFixed(1) + ' s.';
           $('grind').querySelector('.why').hidden = true;
         } catch (err) {
           fail('the maths finished but the message would not decrypt. the link was probably cut short or changed.');
         }
-      } else if (m.type === 'error') fail(m.text);
+      } else if (m.type === 'error') {
+        if (session) session.onWorker(m);
+        fail(m.text);
+      }
     };
     openWorker.postMessage({ type: 'open', N: box.N, x: box.x, t: box.t });
+  });
+
+  $('pausebtn').addEventListener('click', () => {
+    if (!openWorker || !session || session.phase !== 'running') return;
+    openWorker.postMessage({ type: 'pause' });
+  });
+  $('resumebtn').addEventListener('click', () => {
+    if (!openWorker || !session || session.phase !== 'paused') return;
+    openWorker.postMessage({ type: 'resume' });
   });
 }
 
 function fail(text) {
+  if (openWorker) { openWorker.terminate(); openWorker = null; }
+  hideOpenControls();
   const el = $('openerr');
   el.textContent = '! ' + text;
   el.hidden = false;
@@ -166,6 +205,7 @@ function fail(text) {
 
 function route() {
   if (openWorker) { openWorker.terminate(); openWorker = null; }
+  session = null;
   const b = parseFragment();
   $('lock').hidden = !!b;
   $('open').hidden = !b;
@@ -173,7 +213,10 @@ function route() {
   window.scrollTo(0, 0);
   $('grind').hidden = true;
   $('revealed').hidden = true;
+  $('plain').textContent = '';
+  $('opentime').textContent = '';
   $('openerr').hidden = true;
+  hideOpenControls();
   $('grind').querySelector('.why').hidden = false;
   if (b === 'bad') {
     box = null;
