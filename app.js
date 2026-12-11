@@ -1,6 +1,7 @@
 'use strict';
 
 const $ = (id) => document.getElementById(id);
+const boxWorker = () => new Worker('worker.js', { type: 'module' });
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -45,7 +46,7 @@ function setupLock() {
     $('share').hidden = true;
     const lines = [];
     const say = (l) => { lines.push('> ' + l); log.textContent = lines.join('\n'); };
-    worker = new Worker('worker.js');
+    worker = boxWorker();
     worker.onerror = (e) => { say('error: ' + (e.message || 'worker failed')); btn.disabled = false; msg.disabled = false; };
     worker.onmessage = async (e) => {
       const m = e.data;
@@ -119,27 +120,55 @@ function drawBar(done, t) {
 }
 
 let openWorker = null;
+let openingPaused = false;
+let lastProgress = null;
+
+function renderProgress(m) {
+  lastProgress = m;
+  const paused = openingPaused;
+  const speed = paused ? 'paused' : (m.rate > 0 ? fmt(m.rate) + ' steps/sec' : 'measuring...');
+  const left = paused ? 'paused' : (m.left != null && isFinite(m.left) ? clock(m.left) : '...');
+  $('stats').textContent =
+    'squarings done  ' + fmt(m.done) + ' / ' + fmt(m.t) +
+    '\nspeed           ' + speed +
+    '\ntime left       ' + left + '  (elapsed ' + clock(m.elapsed) + ')';
+}
+
+function setPauseButton(paused) {
+  openingPaused = paused;
+  const btn = $('pausebtn');
+  btn.textContent = paused ? '[ RESUME ]' : '[ PAUSE ]';
+  btn.setAttribute('aria-pressed', paused ? 'true' : 'false');
+  if (lastProgress) renderProgress(lastProgress);
+}
 
 function setupOpen() {
+  $('pausebtn').addEventListener('click', () => {
+    if (!openWorker) return;
+    setPauseButton(!openingPaused);
+    openWorker.postMessage({ type: openingPaused ? 'pause' : 'resume' });
+  });
+
   $('startbtn').addEventListener('click', () => {
     if (!box || openWorker) return;
     $('startbtn').hidden = true;
     $('grind').hidden = false;
+    setPauseButton(false);
+    $('pausebtn').hidden = false;
+    $('pausebtn').disabled = false;
+    lastProgress = null;
     drawBar(0, box.t);
     $('stats').textContent = 'squarings done  0 / ' + fmt(box.t) + '\nspeed           measuring...\ntime left       ...';
-    openWorker = new Worker('worker.js');
+    openWorker = boxWorker();
     openWorker.onerror = (e) => fail('worker failed: ' + (e.message || ''));
     openWorker.onmessage = async (e) => {
       const m = e.data;
       if (m.type === 'progress') {
-        const rate = m.done / Math.max(m.elapsed, 1e-3);
         drawBar(m.done, m.t);
-        $('stats').textContent =
-          'squarings done  ' + fmt(m.done) + ' / ' + fmt(m.t) +
-          '\nspeed           ' + fmt(rate) + ' per second' +
-          '\ntime left       ' + clock((m.t - m.done) / rate) + '  (elapsed ' + clock(m.elapsed) + ')';
+        renderProgress(m);
       } else if (m.type === 'opened') {
         openWorker.terminate(); openWorker = null;
+        $('pausebtn').hidden = true;
         try {
           const key = await keyFrom(m.y);
           const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, key, box.c);
@@ -160,12 +189,20 @@ function fail(text) {
   const el = $('openerr');
   el.textContent = '! ' + text;
   el.hidden = false;
+  $('pausebtn').disabled = true;
 }
 
 // ------------------------------------------------------------ routing
 
 function route() {
   if (openWorker) { openWorker.terminate(); openWorker = null; }
+  openingPaused = false;
+  lastProgress = null;
+  const pauseBtn = $('pausebtn');
+  pauseBtn.hidden = false;
+  pauseBtn.disabled = false;
+  pauseBtn.textContent = '[ PAUSE ]';
+  pauseBtn.setAttribute('aria-pressed', 'false');
   const b = parseFragment();
   $('lock').hidden = !!b;
   $('open').hidden = !b;

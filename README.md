@@ -10,7 +10,7 @@ This is the time-lock puzzle of Rivest, Shamir and Wagner (1996).
 
 - **Locking.** The page picks two random 512-bit primes `p` and `q` and multiplies them into a 1024-bit number `N`. It times how many *squarings* this device can do per second (a squaring is: multiply a number by itself, keep the remainder after dividing by `N`) and sets `t` so that `t` squarings take about the chosen time. Because it knows `p` and `q`, it can skip straight to the answer `y = x^(2^t) mod N` using `2^t mod (p-1)(q-1)`. The message is encrypted with AES-GCM under `SHA-256(y)`, and the primes are thrown away.
 - **The link** carries `N`, the starting number `x`, `t`, the IV and the ciphertext in the URL fragment (after the `#`), which browsers never send to a server.
-- **Opening.** Without the primes, the only known way to get `y` is to square `x` exactly `t` times. Each squaring needs the previous result, so the work can't be split across cores. It runs in a Web Worker with a live progress bar, and the message appears at the end.
+- **Opening.** Without the primes, the only known way to get `y` is to square `x` exactly `t` times. Each squaring needs the previous result, so the work can't be split across cores. It runs in a Web Worker with a live progress bar, a steps/sec readout, and a time-left estimate from the last couple of seconds on this device. **[ PAUSE ]** holds the step count; **[ RESUME ]** continues that same chain. The message appears at the end.
 
 All big-number maths (Montgomery multiplication, prime generation with Miller-Rabin, the shortcut) is written in Zig in [`zig/bigint.zig`](zig/bigint.zig) and compiled to WebAssembly. The page only uses the browser for randomness, SHA-256 and AES-GCM.
 
@@ -46,6 +46,8 @@ node tests/wasm-check.mjs
 
 - `index.html`, `style.css`, `app.js` – the page
 - `worker.js` – runs the squaring off the main thread
+- `open-loop.js` – the pauseable squaring loop
+- `pace.js` – steps/sec and time left from recent samples
 - `slowbox.wasm` – compiled maths
 - `zig/bigint.zig` – big integers, primes, the shortcut, plus tests
 - `zig/wasm.zig` – functions exported to the page

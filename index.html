@@ -16,6 +16,7 @@
 ╚══════════════════╝</pre>
     <h1 class="sr">The Slow Box</h1>
     <p class="lead">Lock a message so it takes real time to open. There is no password: whoever has the link just has to do a fixed amount of maths, one step after another.</p>
+    <p class="notice" id="toynotice"><b>This is a toy.</b> Not for real secrets — demo-sized and unaudited.</p>
   </header>
 
   <section id="lock" class="panel" hidden>
@@ -57,6 +58,7 @@
       <div id="grind" hidden>
         <pre id="bar" class="bar" aria-hidden="true"></pre>
         <pre id="stats" class="stats" aria-live="off"></pre>
+        <button id="pausebtn" type="button" aria-pressed="false">[ PAUSE ]</button>
         <p class="why">Why can't this go faster? Every squaring needs the answer of the one before, so the work is a single chain. A second core has nothing to do. Only someone holding the two secret primes could skip ahead, and those were thrown away when the box was locked.</p>
       </div>
       <div id="revealed" hidden>
@@ -86,7 +88,7 @@
   </section>
 
   <footer>
-    <p><b>This is a toy.</b> N is demo-sized (1024 bits) and the code is unaudited, so don't lock real secrets in it. The timing is only as fair as the devices: a faster computer opens it sooner.</p>
+    <p>The timing is only as fair as the devices: a faster computer opens it sooner.</p>
     <p class="dim">Everything runs in this page. The message travels only inside the link (after the #), which browsers don't send to any server. Idea: Rivest, Shamir and Wagner's time-lock puzzle (1996).</p>
   </footer>
 </main>

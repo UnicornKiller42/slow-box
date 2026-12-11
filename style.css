@@ -17,7 +17,14 @@ main { max-width: 760px; margin: 0 auto; padding: 18px 14px 40px; }
 pre { font: inherit; margin: 0; white-space: pre-wrap; word-break: break-word; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .logo { color: var(--hi); line-height: 1.2; white-space: pre; }
-.lead { margin: 12px 0 18px; }
+.lead { margin: 12px 0 10px; }
+.notice {
+  margin: 0 0 18px;
+  padding: 6px 10px;
+  border: 1px solid var(--dim);
+  background: #101610;
+  line-height: 1.4;
+}
 .dim { color: var(--dim); }
 b { color: var(--hi); font-weight: normal; }
 

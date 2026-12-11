@@ -1,6 +1,6 @@
 // Runs the slow maths off the main page so the page stays responsive.
 // All big-number work happens in slowbox.wasm (compiled from zig/).
-'use strict';
+import { runOpening } from './open-loop.js';
 
 let w, mem, L;
 const ready = (async () => {
@@ -19,6 +19,22 @@ const ready = (async () => {
 
 const BYTES = 128; // 1024-bit numbers
 const LIMBS = BYTES / 4;
+
+const control = {
+  paused: false,
+  _resume: null,
+  pause() { this.paused = true; },
+  resume() {
+    this.paused = false;
+    const resume = this._resume;
+    this._resume = null;
+    if (resume) resume();
+  },
+  wait() {
+    if (!this.paused) return Promise.resolve();
+    return new Promise((resolve) => { this._resume = resolve; });
+  },
+};
 
 // big-endian bytes <-> little-endian limbs in a wasm buffer
 function put(i, bytes) {
@@ -70,38 +86,29 @@ async function lock(seconds) {
   post({ type: 'locked', N, x, t, y, rate });
 }
 
-function open(N, x, t) {
+async function open(N, x, t) {
   put(3, N); put(2, x);
   w.sq_setup(3, LIMBS, 2);
-  let done = 0, chunk = 5000;
-  const start = performance.now();
-  let lastPost = 0;
-  while (done < t) {
-    const n = Math.min(chunk, t - done);
-    const c0 = performance.now();
-    w.sq_run(n);
-    done += n;
-    const now = performance.now();
-    // aim for ~40 ms per chunk so progress stays smooth
-    const took = now - c0;
-    if (took > 0) chunk = Math.max(1000, Math.min(200000, Math.round(n * 40 / took)));
-    if (now - lastPost > 100 || done === t) {
-      lastPost = now;
-      post({ type: 'progress', done, t, elapsed: (now - start) / 1000 });
-    }
-  }
+  const elapsed = await runOpening({
+    t,
+    runChunk: (n) => { w.sq_run(n); },
+    onProgress: (m) => post({ type: 'progress', ...m }),
+    control,
+  });
   w.sq_result(5);
-  post({ type: 'opened', y: get(5, BYTES), elapsed: (performance.now() - start) / 1000 });
+  post({ type: 'opened', y: get(5, BYTES), elapsed });
 }
 
 function post(m) { self.postMessage(m); }
 
 self.onmessage = async (e) => {
-  await ready;
   const m = e.data;
+  if (m.type === 'pause') { control.pause(); return; }
+  if (m.type === 'resume') { control.resume(); return; }
   try {
+    await ready;
     if (m.type === 'lock') await lock(m.seconds);
-    else if (m.type === 'open') open(m.N, m.x, m.t);
+    else if (m.type === 'open') await open(m.N, m.x, m.t);
   } catch (err) {
     post({ type: 'error', text: String(err && err.message || err) });
   }
